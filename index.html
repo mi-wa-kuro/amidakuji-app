@@ -8,36 +8,63 @@
 </head>
 <body>
   <div class="container">
-    <h1>あみだくじメーカー</h1>
+    <header class="app-header">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="40" height="40">
+          <g stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none">
+            <path d="M10 6v28M20 6v28M30 6v28M10 14h10M20 22h10M10 28h10"/>
+          </g>
+        </svg>
+      </div>
+      <h1>あみだくじメーカー</h1>
+      <p class="subtitle">名前と結果を入れて、線をたどろう</p>
+    </header>
 
-    <section class="setup" id="setupSection">
-      <div class="form-row">
-        <label for="playerCount">人数</label>
-        <input type="number" id="playerCount" min="2" max="12" value="4">
+    <section class="card setup" id="setupSection">
+      <div class="step">
+        <div class="step-head"><span class="step-num">1</span><label for="playerCount">人数</label></div>
+        <div class="stepper">
+          <button type="button" class="stepper-btn" id="countDown" aria-label="人数を減らす">−</button>
+          <input type="number" id="playerCount" min="2" max="12" value="4">
+          <button type="button" class="stepper-btn" id="countUp" aria-label="人数を増やす">＋</button>
+          <span class="hint">2〜12人</span>
+        </div>
       </div>
 
-      <div id="namesArea" class="names-area"></div>
+      <div class="step">
+        <div class="step-head"><span class="step-num">2</span><span>参加者の名前</span></div>
+        <div id="namesArea" class="names-area"></div>
+      </div>
 
-      <div class="form-row">
-        <label for="resultInput">結果候補（改行区切り・空欄なら自動で「当たり/はずれ」）</label>
-        <textarea id="resultInput" rows="4" placeholder="例）
+      <div class="step">
+        <div class="step-head"><span class="step-num">3</span><label for="resultInput">結果候補</label></div>
+        <p class="hint">1行に1つずつ入力。空欄なら「当たり」1つ＋残りは「はずれ」になります。</p>
+        <textarea id="resultInput" rows="5" placeholder="例）
 当たり
 はずれ
 はずれ
 はずれ"></textarea>
       </div>
 
-      <button id="generateBtn">あみだくじを作る</button>
+      <button id="generateBtn" class="btn btn-primary btn-large">あみだくじを作る</button>
     </section>
 
-    <section class="lottery" id="lotterySection" hidden>
+    <section class="card lottery" id="lotterySection" hidden>
       <div class="toolbar">
-        <button id="revealAllBtn">全員の結果を表示</button>
-        <button id="resetBtn">最初からやり直す</button>
+        <p class="hint">名前か線をタップすると、その人の道がたどられます。</p>
+        <div class="toolbar-buttons">
+          <button id="revealAllBtn" class="btn btn-primary">全員の結果を表示</button>
+          <button id="resetBtn" class="btn btn-ghost">最初からやり直す</button>
+        </div>
       </div>
       <div class="board-wrapper">
-        <canvas id="amidaCanvas"></canvas>
+        <div class="board" id="board">
+          <div class="label-row top" id="topLabels"></div>
+          <canvas id="amidaCanvas"></canvas>
+          <div class="label-row bottom" id="bottomLabels"></div>
+        </div>
       </div>
+      <h2 class="section-title">結果</h2>
       <div id="resultArea" class="result-area"></div>
     </section>
   </div>

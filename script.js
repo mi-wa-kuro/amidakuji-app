@@ -1,5 +1,7 @@
 (() => {
   const playerCountInput = document.getElementById('playerCount');
+  const countDownBtn = document.getElementById('countDown');
+  const countUpBtn = document.getElementById('countUp');
   const namesArea = document.getElementById('namesArea');
   const resultInput = document.getElementById('resultInput');
   const generateBtn = document.getElementById('generateBtn');
@@ -7,25 +9,35 @@
   const lotterySection = document.getElementById('lotterySection');
   const canvas = document.getElementById('amidaCanvas');
   const ctx = canvas.getContext('2d');
+  const topLabels = document.getElementById('topLabels');
+  const bottomLabels = document.getElementById('bottomLabels');
   const revealAllBtn = document.getElementById('revealAllBtn');
   const resetBtn = document.getElementById('resetBtn');
   const resultArea = document.getElementById('resultArea');
 
   const MIN_PLAYERS = 2;
   const MAX_PLAYERS = 12;
-  const COL_SPACING = 80;
-  const ROW_HEIGHT = 32;
-  const TOP_MARGIN = 40;
-  const BOTTOM_MARGIN = 40;
-  const SIDE_MARGIN = 40;
-  const LINE_COLOR = '#a9b1c6';
-  const HIGHLIGHT_COLORS = [
-    '#e74c3c', '#2ecc71', '#3498db', '#f39c12', '#9b59b6',
-    '#1abc9c', '#e67e22', '#34495e', '#d35400', '#16a085',
-    '#c0392b', '#8e44ad'
+  const COL_SPACING = 84;
+  const ROW_HEIGHT = 30;
+  const TOP_MARGIN = 10;
+  const BOTTOM_MARGIN = 10;
+  const SIDE_MARGIN = 42;
+  const BASE_LINE_WIDTH = 3;
+  const PATH_LINE_WIDTH = 5;
+  const MS_PER_ROW = 45;
+  // 明暗どちらの背景でも見分けやすい12色
+  const PLAYER_COLORS = [
+    '#e5484d', '#2f9e6b', '#3b82f6', '#f59e0b', '#8b5cf6', '#14b8a6',
+    '#ec4899', '#65a30d', '#f97316', '#0ea5e9', '#a855f7', '#b45309'
   ];
 
   let state = null;
+
+  const colorOf = i => PLAYER_COLORS[i % PLAYER_COLORS.length];
+
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
 
   function clampPlayerCount(n) {
     if (Number.isNaN(n)) return MIN_PLAYERS;
@@ -35,19 +47,23 @@
   function renderNameFields() {
     const n = clampPlayerCount(parseInt(playerCountInput.value, 10));
     playerCountInput.value = n;
+    countDownBtn.disabled = n <= MIN_PLAYERS;
+    countUpBtn.disabled = n >= MAX_PLAYERS;
     const existing = Array.from(namesArea.querySelectorAll('input')).map(i => i.value);
     namesArea.innerHTML = '';
     for (let i = 0; i < n; i++) {
       const wrap = document.createElement('div');
       wrap.className = 'name-field';
-      const label = document.createElement('label');
-      label.textContent = `参加者${i + 1}`;
+      const swatch = document.createElement('span');
+      swatch.className = 'swatch';
+      swatch.style.background = colorOf(i);
       const input = document.createElement('input');
       input.type = 'text';
       input.maxLength = 12;
       input.value = existing[i] || '';
       input.placeholder = `参加者${i + 1}`;
-      wrap.appendChild(label);
+      input.setAttribute('aria-label', `参加者${i + 1}の名前`);
+      wrap.appendChild(swatch);
       wrap.appendChild(input);
       namesArea.appendChild(wrap);
     }
@@ -128,21 +144,37 @@
     return SIDE_MARGIN + i * COL_SPACING;
   }
 
+  function boardSize(n, rows) {
+    return {
+      width: SIDE_MARGIN * 2 + (n - 1) * COL_SPACING,
+      height: TOP_MARGIN + rows * ROW_HEIGHT + BOTTOM_MARGIN,
+    };
+  }
+
+  function setupCanvas(n, rows) {
+    const { width, height } = boardSize(n, rows);
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
   function drawBase(n, rows, rungs) {
-    const width = SIDE_MARGIN * 2 + (n - 1) * COL_SPACING;
-    const height = TOP_MARGIN + rows * ROW_HEIGHT + BOTTOM_MARGIN;
-    canvas.width = width;
-    canvas.height = height;
-
+    const { width, height } = boardSize(n, rows);
     ctx.clearRect(0, 0, width, height);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = LINE_COLOR;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = BASE_LINE_WIDTH;
+    ctx.strokeStyle = cssVar('--line') || '#c9bfb2';
 
+    const bottomY = TOP_MARGIN + rows * ROW_HEIGHT;
     for (let i = 0; i < n; i++) {
       const x = colX(i);
       ctx.beginPath();
       ctx.moveTo(x, TOP_MARGIN);
-      ctx.lineTo(x, TOP_MARGIN + rows * ROW_HEIGHT);
+      ctx.lineTo(x, bottomY);
       ctx.stroke();
     }
 
@@ -156,6 +188,14 @@
           ctx.stroke();
         }
       }
+    }
+
+    // 縦線の上端に参加者カラーの丸
+    for (let i = 0; i < n; i++) {
+      ctx.beginPath();
+      ctx.arc(colX(i), TOP_MARGIN, 5, 0, Math.PI * 2);
+      ctx.fillStyle = colorOf(i);
+      ctx.fill();
     }
   }
 
@@ -184,15 +224,30 @@
     return points;
   }
 
-  function strokePoints(points, color) {
-    ctx.lineWidth = 4;
+  function beginPathStroke(color) {
+    ctx.lineWidth = PATH_LINE_WIDTH;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.strokeStyle = color;
+  }
+
+  function strokePoints(points, color) {
+    beginPathStroke(color);
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
     for (let i = 1; i < points.length; i++) {
       ctx.lineTo(points[i].x, points[i].y);
     }
     ctx.stroke();
+    const last = points[points.length - 1];
+    drawDot(last.x, last.y, color);
+  }
+
+  function drawDot(x, y, color) {
+    ctx.beginPath();
+    ctx.arc(x, y, 6, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
   }
 
   function drawPath(startCol, rungs, color) {
@@ -203,25 +258,32 @@
     let remaining = pathLength(points) * progress;
     if (remaining <= 0) return;
 
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = color;
+    beginPathStroke(color);
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
+    let headX = points[0].x;
+    let headY = points[0].y;
     for (let i = 1; i < points.length; i++) {
       const prev = points[i - 1];
       const cur = points[i];
       const segLen = Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y);
       if (segLen <= remaining) {
         ctx.lineTo(cur.x, cur.y);
+        headX = cur.x;
+        headY = cur.y;
         remaining -= segLen;
       } else {
         const t = segLen === 0 ? 0 : remaining / segLen;
-        ctx.lineTo(prev.x + (cur.x - prev.x) * t, prev.y + (cur.y - prev.y) * t);
+        headX = prev.x + (cur.x - prev.x) * t;
+        headY = prev.y + (cur.y - prev.y) * t;
+        ctx.lineTo(headX, headY);
         remaining = 0;
         break;
       }
     }
     ctx.stroke();
+    // 進んでいる先端の目印
+    drawDot(headX, headY, color);
   }
 
   function pathLength(points) {
@@ -236,12 +298,10 @@
     drawBase(state.n, state.rows, state.rungs);
     state.revealed.forEach((isRevealed, i) => {
       if (isRevealed) {
-        drawPath(i, state.rungs, HIGHLIGHT_COLORS[i % HIGHLIGHT_COLORS.length]);
+        drawPath(i, state.rungs, colorOf(i));
       }
     });
   }
-
-  const MS_PER_ROW = 45;
 
   function animationTick(now) {
     if (!state) return;
@@ -257,7 +317,7 @@
     if (finished.length > 0) {
       finished.forEach(anim => {
         state.revealed[anim.index] = true;
-        state.bottomRevealed[anim.endCol] = true;
+        state.arrivedBy[anim.endCol] = anim.index;
       });
       state.animating = state.animating.filter(a => !finished.includes(a));
       redrawBaseAndCompleted();
@@ -278,43 +338,36 @@
     requestAnimationFrame(animationTick);
   }
 
-  function buildLabelRow(container, texts, revealMask) {
-    container.innerHTML = '';
-    container.style.position = 'relative';
-    container.style.height = '32px';
-    container.style.width = canvas.width + 'px';
-    texts.forEach((text, i) => {
-      const el = document.createElement('div');
-      el.textContent = revealMask && !revealMask[i] ? '？' : text;
-      el.style.position = 'absolute';
-      el.style.left = colX(i) + 'px';
-      el.style.transform = 'translateX(-50%)';
-      el.style.fontSize = '0.85rem';
-      el.style.fontWeight = '700';
-      el.style.whiteSpace = 'nowrap';
-      el.style.color = revealMask && !revealMask[i] ? '#aaa' : '#1f2430';
-      container.appendChild(el);
-    });
-  }
-
-  let topLabelRow, bottomLabelRow;
-
   function updateLabels() {
-    buildLabelRow(topLabelRow, state.names, null);
-    const bottomTexts = state.bottomIndexToResult;
-    buildLabelRow(bottomLabelRow, bottomTexts, state.bottomRevealed);
-  }
+    const { width } = boardSize(state.n, state.rows);
+    topLabels.style.width = width + 'px';
+    bottomLabels.style.width = width + 'px';
 
-  function ensureLabelRows() {
-    const wrapper = canvas.parentElement;
-    if (!topLabelRow) {
-      topLabelRow = document.createElement('div');
-      wrapper.insertBefore(topLabelRow, canvas);
-    }
-    if (!bottomLabelRow) {
-      bottomLabelRow = document.createElement('div');
-      wrapper.appendChild(bottomLabelRow);
-    }
+    topLabels.innerHTML = '';
+    state.names.forEach((name, i) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'name-chip' + (state.revealed[i] ? ' done' : '');
+      chip.style.left = colX(i) + 'px';
+      chip.style.setProperty('--chip', colorOf(i));
+      chip.textContent = name;
+      chip.title = name;
+      chip.addEventListener('click', () => revealPlayer(i));
+      topLabels.appendChild(chip);
+    });
+
+    bottomLabels.innerHTML = '';
+    state.bottomIndexToResult.forEach((text, col) => {
+      const who = state.arrivedBy[col];
+      const opened = who !== null;
+      const chip = document.createElement('div');
+      chip.className = 'result-chip' + (opened ? ' open' : '');
+      chip.style.left = colX(col) + 'px';
+      if (opened) chip.style.setProperty('--chip', colorOf(who));
+      chip.textContent = opened ? text : '？';
+      if (opened) chip.title = text;
+      bottomLabels.appendChild(chip);
+    });
   }
 
   function revealPlayer(i) {
@@ -325,7 +378,7 @@
       index: i,
       endCol,
       points,
-      color: HIGHLIGHT_COLORS[i % HIGHLIGHT_COLORS.length],
+      color: colorOf(i),
       startTime: performance.now(),
       duration: state.rows * MS_PER_ROW,
     });
@@ -337,6 +390,7 @@
     state.names.forEach((name, i) => {
       const card = document.createElement('div');
       card.className = 'result-card' + (state.revealed[i] ? ' revealed' : '');
+      card.style.setProperty('--chip', colorOf(i));
       const nameEl = document.createElement('div');
       nameEl.className = 'name';
       nameEl.textContent = name;
@@ -346,7 +400,7 @@
         const endCol = traceColumn(i, state.rungs);
         valueEl.textContent = state.bottomIndexToResult[endCol];
       } else {
-        valueEl.textContent = '未確認';
+        valueEl.textContent = '？？？';
       }
       card.appendChild(nameEl);
       card.appendChild(valueEl);
@@ -356,8 +410,8 @@
 
   function handleCanvasClick(evt) {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const clickX = (evt.clientX - rect.left) * scaleX;
+    const { width } = boardSize(state.n, state.rows);
+    const clickX = (evt.clientX - rect.left) * (width / rect.width);
     let closest = 0;
     let minDist = Infinity;
     for (let i = 0; i < state.n; i++) {
@@ -386,17 +440,18 @@
       names,
       bottomIndexToResult: results,
       revealed: new Array(n).fill(false),
-      bottomRevealed: new Array(n).fill(false),
+      arrivedBy: new Array(n).fill(null),
       animating: [],
       loopRunning: false,
     };
 
     setupSection.hidden = true;
     lotterySection.hidden = false;
-    ensureLabelRows();
+    setupCanvas(n, rows);
     redrawBaseAndCompleted();
     updateLabels();
     renderResultArea();
+    lotterySection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function revealAll() {
@@ -412,6 +467,11 @@
     state = null;
   }
 
+  function stepCount(delta) {
+    playerCountInput.value = clampPlayerCount(parseInt(playerCountInput.value, 10) + delta);
+    renderNameFields();
+  }
+
   playerCountInput.addEventListener('change', renderNameFields);
   playerCountInput.addEventListener('input', () => {
     const n = parseInt(playerCountInput.value, 10);
@@ -419,10 +479,17 @@
       renderNameFields();
     }
   });
+  countDownBtn.addEventListener('click', () => stepCount(-1));
+  countUpBtn.addEventListener('click', () => stepCount(1));
   generateBtn.addEventListener('click', startLottery);
   revealAllBtn.addEventListener('click', revealAll);
   resetBtn.addEventListener('click', resetToSetup);
   canvas.addEventListener('click', handleCanvasClick);
+
+  // ダークモード切替時に線の色を描き直す
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (state && !state.loopRunning) redrawBaseAndCompleted();
+  });
 
   renderNameFields();
 })();
